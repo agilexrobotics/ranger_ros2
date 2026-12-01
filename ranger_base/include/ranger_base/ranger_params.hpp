@@ -21,11 +21,10 @@ struct RangerParams {
   static constexpr double max_angular_speed = 0.7853;        // in rad/s
   static constexpr double max_speed_cmd = 10.0;              // in rad/s
   static constexpr double max_steer_angle_central = 0.6981;  //~= 30.58 degree
+  static constexpr double max_steer_angle_ackermann = 0.6981;
   static constexpr double max_steer_angle_parallel = 1.570;  // 40 degree
   static constexpr double max_round_angle = 1.0057;       // 40 degreeF
   static constexpr double min_turn_radius = 0.810330349;
-  static constexpr double max_steer_angle_ackermann = 0.6981; 
-
 };
 
 struct RangerMiniV1Params {
@@ -39,16 +38,15 @@ struct RangerMiniV1Params {
   static constexpr double max_speed_cmd = 5;        // in rad/s
 
   static constexpr double max_steer_angle_central = 0.4280;  //~= 24.52 degree
+  static constexpr double max_steer_angle_ackermann = 0.6981;
   static constexpr double max_steer_angle_parallel = 0.6981;    // 40 degree
   static constexpr double max_round_angle = 0.935671;
-  static constexpr double min_turn_radius = 0.536;
-  static constexpr double max_steer_angle_ackermann = 0.6981;
-
+  static constexpr double min_turn_radius = 0.47644;
 };
 
 struct RangerMiniV2Params {
   static constexpr double track =
-      0.370;  // in meter (left & right wheel distance) //ranger-mini 0.370
+      0.370;  // in meter (left & right wheel distance) //ranger-mini 0.364
   static constexpr double wheelbase =
       0.494;  // in meter (front & rear wheel distance) //ranger-mini 0.494
 
@@ -57,29 +55,27 @@ struct RangerMiniV2Params {
   static constexpr double max_speed_cmd = 10.0;        // in rad/s
 
   static constexpr double max_steer_angle_central = 0.4782;  //~= 27.40 degree
+  static constexpr double max_steer_angle_ackermann = 0.6981;
   static constexpr double max_steer_angle_parallel = 1.570;     // 180 degree
   static constexpr double max_round_angle = 0.935671;
   static constexpr double min_turn_radius = 0.4764;
-  static constexpr double max_steer_angle_ackermann = 0.6981;
-
 };
 
 struct RangerMiniV3Params {
   static constexpr double track =
-      0.370  // in meter (left & right wheel distance) //ranger-mini 0.370
+      0.37;  // in meter (left & right wheel distance)
   static constexpr double wheelbase =
-      0.494;  // in meter (front & rear wheel distance) //ranger-mini 0.494
+      0.494;  // in meter (front & rear wheel distance)
 
-  static constexpr double max_linear_speed = 1.5;      // in m/s
-  static constexpr double max_angular_speed = 4.8;  // in rad/s
+  static constexpr double max_linear_speed = 2.0;      // in m/s
+  static constexpr double max_angular_speed = 3.259;  // in rad/s
   static constexpr double max_speed_cmd = 10.0;        // in rad/s
 
   static constexpr double max_steer_angle_central = 0.4782;  //~= 27.40 degree
+  static constexpr double max_steer_angle_ackermann = 0.6981;
   static constexpr double max_steer_angle_parallel = 1.570;     // 180 degree
   static constexpr double max_round_angle = 0.935671;
-  static constexpr double min_turn_radius = 0.47644;
-  static constexpr double max_steer_angle_ackermann = 0.6981;
-
+  static constexpr double min_turn_radius = 0.47644;  // dual ackermann mode
 };
 
 }  // namespace westonrobot

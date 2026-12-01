@@ -9,6 +9,9 @@
 
 #include "ranger_base/ranger_messenger.hpp"
 
+#include <algorithm>
+#include <stdexcept>
+
 #include "ranger_base/kinematics_model.hpp"
 
 using namespace rclcpp;
@@ -93,10 +96,8 @@ void RangerROSMessenger::LoadParameters() {
         RangerMiniV1Params::max_steer_angle_parallel;
     robot_params_.max_round_angle = RangerMiniV1Params::max_round_angle;
     robot_params_.min_turn_radius = RangerMiniV1Params::min_turn_radius;
-      robot_params_.max_steer_angle_ackermann =
-          RangerMiniV1Params::max_steer_angle_ackermann;
-  } else {
-    if (robot_model_ == "ranger_mini_v2") {
+    robot_params_.max_steer_angle_ackermann = RangerMiniV1Params::max_steer_angle_ackermann;
+  } else if (robot_model_ == "ranger_mini_v2") {
       robot_type_ = RangerSubType::kRangerMiniV2;
 
       robot_params_.track = RangerMiniV2Params::track;
@@ -110,10 +111,8 @@ void RangerROSMessenger::LoadParameters() {
           RangerMiniV2Params::max_steer_angle_parallel;
       robot_params_.max_round_angle = RangerMiniV2Params::max_round_angle;
       robot_params_.min_turn_radius = RangerMiniV2Params::min_turn_radius;
-      robot_params_.max_steer_angle_ackermann =
-          RangerMiniV2Params::max_steer_angle_ackermann;
-    }
-    if (robot_model_ == "ranger_mini_v3") {
+      robot_params_.max_steer_angle_ackermann = RangerMiniV2Params::max_steer_angle_ackermann;
+  } else if (robot_model_ == "ranger_mini_v3") {
       robot_type_ = RangerSubType::kRangerMiniV3;
 
       robot_params_.track = RangerMiniV3Params::track;
@@ -127,10 +126,8 @@ void RangerROSMessenger::LoadParameters() {
           RangerMiniV3Params::max_steer_angle_parallel;
       robot_params_.max_round_angle = RangerMiniV3Params::max_round_angle;
       robot_params_.min_turn_radius = RangerMiniV3Params::min_turn_radius;
-      robot_params_.max_steer_angle_ackermann =
-          RangerMiniV3Params::max_steer_angle_ackermann;
-    }
-     else {
+      robot_params_.max_steer_angle_ackermann = RangerMiniV3Params::max_steer_angle_ackermann;
+  } else if (robot_model_ == "ranger") {
       robot_type_ = RangerSubType::kRanger;
 
       robot_params_.track = RangerParams::track;
@@ -144,11 +141,16 @@ void RangerROSMessenger::LoadParameters() {
           RangerParams::max_steer_angle_parallel;
       robot_params_.max_round_angle = RangerParams::max_round_angle;
       robot_params_.min_turn_radius = RangerParams::min_turn_radius;
-      robot_params_.max_steer_angle_ackermann =
-          RangerParams::max_steer_angle_ackermann;
-    }
+      robot_params_.max_steer_angle_ackermann = RangerParams::max_steer_angle_ackermann;
+  } else {
+    RCLCPP_ERROR(node_->get_logger(),
+                 "Unknown robot_model: %s (expected ranger, ranger_mini_v1, "
+                 "ranger_mini_v2 or ranger_mini_v3)",
+                 robot_model_.c_str());
+    throw std::invalid_argument("Unknown robot_model: " + robot_model_);
   }
     parking_mode_ = false;
+
 
 }
 
@@ -213,6 +215,7 @@ void RangerROSMessenger::PublishStateToROS() {
     ranger_msgs::msg::MotionState motion_msg;
     motion_msg.header.stamp = current_time_;
     motion_msg.motion_mode = state.motion_mode_state.motion_mode;
+    motion_msg.mode_changing = state.motion_mode_state.mode_changing;
 
     motion_state_pub_->publish(motion_msg);
   }
@@ -232,23 +235,30 @@ void RangerROSMessenger::PublishStateToROS() {
 
     ranger_msgs::msg::ActuatorStateArray actuator_msg;
     actuator_msg.header.stamp = current_time_;
+    // ids 0-3: drive motors (speed_1..4), ids 4-7: steering motors (angle_5..8)
+    const double motor_speeds[4] = {
+        actuator_state.motor_speeds.speed_1, actuator_state.motor_speeds.speed_2,
+        actuator_state.motor_speeds.speed_3, actuator_state.motor_speeds.speed_4};
+    const double motor_angles[4] = {
+        actuator_state.motor_angles.angle_5, actuator_state.motor_angles.angle_6,
+        actuator_state.motor_angles.angle_7, actuator_state.motor_angles.angle_8};
     for (int i = 0; i < 8; i++) {
       ranger_msgs::msg::DriverState driver_state_msg;
       driver_state_msg.driver_voltage =
-          actuator_state.actuator_ls_state->driver_voltage;
+          actuator_state.actuator_ls_state[i].driver_voltage;
       driver_state_msg.driver_temperature =
-          actuator_state.actuator_ls_state->driver_temp;
+          actuator_state.actuator_ls_state[i].driver_temp;
       driver_state_msg.motor_temperature =
-          actuator_state.actuator_ls_state->motor_temp;
+          actuator_state.actuator_ls_state[i].motor_temp;
       driver_state_msg.driver_state =
-          actuator_state.actuator_ls_state->driver_state;
+          actuator_state.actuator_ls_state[i].driver_state;
 
       ranger_msgs::msg::MotorState motor_state_msg;
-      motor_state_msg.current = actuator_state.actuator_hs_state->current;
-      motor_state_msg.pulse_count = actuator_state.actuator_hs_state->pulse_count;
-      motor_state_msg.rpm = actuator_state.actuator_hs_state->rpm;
-      motor_state_msg.motor_angles = actuator_state.motor_angles.angle_5;
-      motor_state_msg.motor_speeds = actuator_state.motor_speeds.speed_1;
+      motor_state_msg.current = actuator_state.actuator_hs_state[i].current;
+      motor_state_msg.pulse_count = actuator_state.actuator_hs_state[i].pulse_count;
+      motor_state_msg.rpm = actuator_state.actuator_hs_state[i].rpm;
+      motor_state_msg.motor_speeds = i < 4 ? motor_speeds[i] : 0.0;
+      motor_state_msg.motor_angles = i >= 4 ? motor_angles[i - 4] : 0.0;
       
       ranger_msgs::msg::ActuatorState actuator_state_msg;
       actuator_state_msg.id = i;
@@ -388,6 +398,93 @@ void RangerROSMessenger::UpdateOdometry(double linear, double angular,
   }
 }
 
+// void RangerROSMessenger::TwistCmdCallback(geometry_msgs::msg::Twist::SharedPtr msg) {
+//   double steer_cmd;
+//   double radius;
+
+//   // analyze Twist msg and switch motion_mode
+//   if (msg->linear.y != 0) {
+//     if (msg->linear.x == 0.0 && robot_type_ == RangerSubType::kRangerMiniV1) {
+//       motion_mode_ = MotionState::MOTION_MODE_SIDE_SLIP;
+//       robot_->SetMotionMode(MotionState::MOTION_MODE_SIDE_SLIP);
+//     } else {
+//       motion_mode_ = MotionState::MOTION_MODE_PARALLEL;
+//       robot_->SetMotionMode(MotionState::MOTION_MODE_PARALLEL);
+//     }
+//   } else {
+//     steer_cmd = CalculateSteeringAngle(*msg, radius);
+//     // Use minimum turn radius to switch between dual ackerman and spinning mode
+//     if (radius < robot_params_.min_turn_radius) {
+//       motion_mode_ = MotionState::MOTION_MODE_SPINNING;
+//       robot_->SetMotionMode(MotionState::MOTION_MODE_SPINNING);
+//     } else {
+//       motion_mode_ = MotionState::MOTION_MODE_DUAL_ACKERMAN;
+//       robot_->SetMotionMode(MotionState::MOTION_MODE_DUAL_ACKERMAN);
+//     }
+//   }
+
+//   // send motion command to robot
+//   switch (motion_mode_) {
+//     case MotionState::MOTION_MODE_DUAL_ACKERMAN: {
+//       if (steer_cmd > robot_params_.max_steer_angle_central) {
+//         steer_cmd = robot_params_.max_steer_angle_central;
+//       }
+//       if (steer_cmd < -robot_params_.max_steer_angle_central) {
+//         steer_cmd = -robot_params_.max_steer_angle_central;
+//       }
+//       double phi_i = ConvertCentralAngleToInner(steer_cmd);
+//       robot_->SetMotionCommand(msg->linear.x, phi_i);
+//       break;
+//     }
+//     case MotionState::MOTION_MODE_PARALLEL: {
+//       steer_cmd = atan(msg->linear.y / msg->linear.x);
+
+//       if(std::signbit(msg->linear.x)&&msg->linear.x == 0.0)
+//       {
+//         steer_cmd = -steer_cmd;
+//       }
+//       else
+//       {
+//         steer_cmd = steer_cmd;
+//       }
+
+//       if (steer_cmd > robot_params_.max_steer_angle_parallel) {
+//         steer_cmd = robot_params_.max_steer_angle_parallel;
+//       }
+//       if (steer_cmd < -robot_params_.max_steer_angle_parallel) {
+//         steer_cmd = -robot_params_.max_steer_angle_parallel;
+//       }
+//       double vel = msg->linear.x >= 0 ? 1.0 : -1.0;
+//       robot_->SetMotionCommand(vel * sqrt(msg->linear.x * msg->linear.x +
+//                                           msg->linear.y * msg->linear.y),
+//                                steer_cmd);
+//       break;
+//     }
+//     case MotionState::MOTION_MODE_SPINNING: {
+//       double a_v = msg->angular.z;
+//       if (a_v > robot_params_.max_angular_speed) {
+//         a_v = robot_params_.max_angular_speed;
+//       }
+//       if (a_v < -robot_params_.max_angular_speed) {
+//         a_v = -robot_params_.max_angular_speed;
+//       }
+//       robot_->SetMotionCommand(0.0, 0.0, a_v);
+//       break;
+//     }
+//     case MotionState::MOTION_MODE_SIDE_SLIP: {
+//       double l_v = msg->linear.y;
+//       if (l_v > robot_params_.max_linear_speed) {
+//         l_v = robot_params_.max_linear_speed;
+//       }
+//       if (l_v < -robot_params_.max_linear_speed) {
+//         l_v = -robot_params_.max_linear_speed;
+//       }
+//       robot_->SetMotionCommand(0.0, 0.0, l_v);
+//       break;
+//     }
+//   }
+// }
+
 void RangerROSMessenger::TwistCmdCallback(geometry_msgs::msg::Twist::SharedPtr msg) {
   double steer_cmd;
   double radius;
@@ -415,16 +512,19 @@ void RangerROSMessenger::TwistCmdCallback(geometry_msgs::msg::Twist::SharedPtr m
       robot_->SetMotionMode(MotionState::MOTION_MODE_DUAL_ACKERMAN);
     }
   }
+
   // send motion command to robot
   switch (motion_mode_) {
     case MotionState::MOTION_MODE_DUAL_ACKERMAN: {
-      if (steer_cmd > robot_params_.max_steer_angle_ackermann) {
-        steer_cmd = robot_params_.max_steer_angle_ackermann;
-      }
-      if (steer_cmd < -robot_params_.max_steer_angle_ackermann) {
-        steer_cmd = -robot_params_.max_steer_angle_ackermann;
-      }
-      robot_->SetMotionCommand(msg->linear.x, steer_cmd);
+      // the chassis expects the inner wheel angle
+      double phi_i = ConvertCentralAngleToInner(steer_cmd);
+      // zero cmd_vel gives 0/0 radius; std::max/min would turn NaN into -max
+      if (!std::isfinite(phi_i)) phi_i = 0.0;
+      phi_i = std::max(-robot_params_.max_steer_angle_ackermann,
+                       std::min(phi_i, robot_params_.max_steer_angle_ackermann));
+      double l_v = std::max(-robot_params_.max_linear_speed,
+                            std::min(msg->linear.x, robot_params_.max_linear_speed));
+      robot_->SetMotionCommand(l_v, phi_i);
       break;
     }
     case MotionState::MOTION_MODE_PARALLEL: {
@@ -461,9 +561,9 @@ void RangerROSMessenger::TwistCmdCallback(geometry_msgs::msg::Twist::SharedPtr m
       } else {
           vel = msg->linear.x >= 0 ? 1.0 : -1.0;
       }
-      robot_->SetMotionCommand(vel * sqrt(msg->linear.x * msg->linear.x +
-                                          msg->linear.y * msg->linear.y),
-                               steer_cmd);
+      double speed = std::min(std::hypot(msg->linear.x, msg->linear.y),
+                              robot_params_.max_linear_speed);
+      robot_->SetMotionCommand(vel * speed, steer_cmd);
       break;
     }
     case MotionState::MOTION_MODE_SPINNING: {
@@ -491,7 +591,6 @@ void RangerROSMessenger::TwistCmdCallback(geometry_msgs::msg::Twist::SharedPtr m
   }
 }
 
-
 geometry_msgs::msg::Quaternion RangerROSMessenger::createQuaternionMsgFromYaw(double yaw) {
     tf2::Quaternion q;
     q.setRPY(0, 0, yaw);
@@ -503,24 +602,16 @@ double RangerROSMessenger::CalculateSteeringAngle(geometry_msgs::msg::Twist msg,
   double linear = std::abs(msg.linear.x);
   double angular = std::abs(msg.angular.z);
 
-  if (angular < 1e-6) {
-    radius = std::numeric_limits<double>::infinity(); 
-    return 0.0; 
-  }
   // Circular motion
   radius = linear / angular;
-  int k = (msg.angular.z * msg.linear.x) >= 0 ? 1 : -1;
+  int k = (msg.angular.z * msg.linear.x) >= 0 ? 1.0 : -1.0;
 
   double l, w, phi_i, x;
   l = robot_params_.wheelbase;
   w = robot_params_.track;
   x = sqrt(radius * radius + (l / 2) * (l / 2));
-  // phi_i = atan((l / 2) / (x - w / 2));
+  //phi_i = atan((l / 2) / (x - w / 2));
   phi_i = atan((l / 2) / radius);
-
-  const double max_phi_rad = 40.0 * M_PI / 180.0;
-  phi_i = std::min(phi_i, max_phi_rad);
-
   return k * phi_i;
 }
 
