@@ -9,5 +9,6 @@ std_msgs/Header header
 
 # motion state
 uint8 motion_mode
+bool mode_changing
 
 
